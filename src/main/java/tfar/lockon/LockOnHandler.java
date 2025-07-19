@@ -12,6 +12,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -142,15 +143,30 @@ public class LockOnHandler {
     private static void processLockOnMovement(Player player) {
         if (!lockedOn || player == null || !isProcessingLockOnInput) return;
 
+        // 检查是否启用了鼠标移动功能
+        if (!LockOn.CLIENT.enableMouseMovement.get()) {
+            // 重置累积的输入
+            accumulatedMouseX = 0.0;
+            accumulatedMouseY = 0.0;
+            isProcessingLockOnInput = false;
+            return;
+        }
+
         // 获取玩家的飞行速度
         float flySpeed = player.getAbilities().getFlyingSpeed();
 
-        // 设置移动速度系数
-        float speedMultiplier = DEFAULT_SPEED_MULTIPLIER;
-        float maxMoveSpeed = flySpeed * speedMultiplier;
+        // 根据飞行状态选择不同的参数
+        boolean isFlying = player.getAbilities().flying;
+        double speedMultiplier = isFlying ?
+                LockOn.CLIENT.flyingSpeedMultiplier.get() :
+                LockOn.CLIENT.groundSpeedMultiplier.get();
+        double sensitivity = isFlying ?
+                LockOn.CLIENT.flyingSensitivity.get() :
+                LockOn.CLIENT.groundSensitivity.get();
+
+        float maxMoveSpeed = (float)(flySpeed * speedMultiplier);
 
         // 将累积的鼠标输入转换为移动输入
-        double sensitivity = 0.15;
         double moveX = accumulatedMouseX * sensitivity;
         double moveY = accumulatedMouseY * sensitivity;
 
@@ -162,15 +178,12 @@ public class LockOnHandler {
             moveY *= scale;
         }
 
-        // 应用移动
+        // 应用移动 - 注意这里是**添加**到现有速度，而不是替换
         if (Math.abs(moveX) > 0.01 || Math.abs(moveY) > 0.01) {
-            // 检查玩家是否在飞行
-            if (player.getAbilities().flying) {
-                // 飞行状态：鼠标上下控制垂直移动，左右控制水平移动
-                handleFlyingMovement(player, moveX, moveY, maxMoveSpeed, moveLength);
+            if (isFlying) {
+                addFlyingMovement(player, moveX, moveY, maxMoveSpeed, moveLength);
             } else {
-                // 非飞行状态：保持原有逻辑（水平移动）
-                handleGroundMovement(player, moveX, moveY, maxMoveSpeed, moveLength);
+                addGroundMovement(player, moveX, moveY, maxMoveSpeed, moveLength);
             }
         }
 
@@ -180,63 +193,70 @@ public class LockOnHandler {
         isProcessingLockOnInput = false;
     }
 
-    private static void handleFlyingMovement(Player player, double moveX, double moveY, float maxMoveSpeed, double moveLength) {
-        // 飞行状态下的移动逻辑
-
+    private static void addFlyingMovement(Player player, double moveX, double moveY, float maxMoveSpeed, double moveLength) {
         // 获取玩家当前的移动方向（水平）
         Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
         Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
         Vec3 up = new Vec3(0, 1, 0); // 垂直方向
 
-        // 计算移动向量：鼠标左右控制水平移动，上下控制垂直移动
+        // 计算鼠标移动向量：鼠标左右控制水平移动，上下控制垂直移动
         Vec3 horizontalMove = right.scale(moveX);
         Vec3 verticalMove = up.scale(-moveY); // 负号使鼠标向上时玩家向上移动
 
-        Vec3 totalMove = horizontalMove.add(verticalMove);
+        Vec3 mouseMove = horizontalMove.add(verticalMove);
 
-        // 使用受限制的移动速度
-        double finalSpeedFactor = Math.min(moveLength, maxMoveSpeed) * 4; // 飞行时可以稍微快一点
+        // 使用配置中的移动缩放
+        double finalSpeedFactor = Math.min(moveLength, maxMoveSpeed) * LockOn.CLIENT.flyingMovementScale.get();
 
-        // 移除飞行时的惯性动量 - 直接设置速度而不是添加
-        Vec3 newVelocity = totalMove.normalize().scale(finalSpeedFactor);
+        // 计算鼠标移动产生的速度增量
+        Vec3 mouseMoveVelocity = mouseMove.normalize().scale(finalSpeedFactor);
 
-        // 保留一些垂直速度以避免突然停止，但大幅减少惯性
+        // **添加**到现有速度，而不是替换
         Vec3 currentVelocity = player.getDeltaMovement();
-        Vec3 dampedVelocity = new Vec3(
-                newVelocity.x,
-                newVelocity.y,
-                newVelocity.z
-        );
+        Vec3 newVelocity = currentVelocity.add(mouseMoveVelocity);
 
-        // 应用阻尼以减少惯性
-        Vec3 finalVelocity = currentVelocity.scale(0.1).add(dampedVelocity.scale(0.9));
-        player.setDeltaMovement(finalVelocity);
+        // 可选：限制最大速度以防止过快
+        double maxTotalSpeed = maxMoveSpeed * 2.0; // 允许比单独鼠标移动更快
+        if (newVelocity.length() > maxTotalSpeed) {
+            newVelocity = newVelocity.normalize().scale(maxTotalSpeed);
+        }
+
+        player.setDeltaMovement(newVelocity);
     }
 
-    private static void handleGroundMovement(Player player, double moveX, double moveY, float maxMoveSpeed, double moveLength) {
-        // 非飞行状态：保持原有逻辑
-
+    private static void addGroundMovement(Player player, double moveX, double moveY, float maxMoveSpeed, double moveLength) {
         // 获取玩家当前的移动方向（仅水平）
         Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
         Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
 
-        // 计算移动向量（前后左右移动）
-        Vec3 moveVec = forward.scale(-moveY).add(right.scale(moveX));
+        // 计算鼠标移动向量（前后左右移动）
+        Vec3 mouseMove = forward.scale(-moveY).add(right.scale(moveX));
 
-        // 使用受限制的移动速度
-        double finalSpeedFactor = Math.min(moveLength, maxMoveSpeed) * 1;
+        // 使用配置中的移动缩放
+        double finalSpeedFactor = Math.min(moveLength, maxMoveSpeed) * LockOn.CLIENT.groundMovementScale.get();
+
+        // 计算鼠标移动产生的水平速度增量
+        Vec3 mouseMoveVelocity = mouseMove.normalize().scale(finalSpeedFactor);
+
+        // **添加**到现有速度的水平分量，保持垂直速度不变
         Vec3 currentVelocity = player.getDeltaMovement();
-
-        // 只影响水平移动，保持垂直速度不变
-        Vec3 horizontalMove = moveVec.normalize().scale(finalSpeedFactor);
         Vec3 newVelocity = new Vec3(
-                currentVelocity.x + horizontalMove.x,
+                currentVelocity.x + mouseMoveVelocity.x,
                 currentVelocity.y, // 保持原有的垂直速度（重力等）
-                currentVelocity.z + horizontalMove.z
+                currentVelocity.z + mouseMoveVelocity.z
         );
+
+        // 可选：限制水平最大速度
+        Vec3 horizontalVelocity = new Vec3(newVelocity.x, 0, newVelocity.z);
+        double maxHorizontalSpeed = maxMoveSpeed * 1.5; // 允许比单独鼠标移动稍快
+        if (horizontalVelocity.length() > maxHorizontalSpeed) {
+            Vec3 limitedHorizontal = horizontalVelocity.normalize().scale(maxHorizontalSpeed);
+            newVelocity = new Vec3(limitedHorizontal.x, newVelocity.y, limitedHorizontal.z);
+        }
 
         player.setDeltaMovement(newVelocity);
     }
+
 
 
     private static void attemptEnterLockOn(Player player) {
@@ -256,21 +276,36 @@ public class LockOnHandler {
                 return;
             }
 
-            // 检查距离是否过近
-            Player player = Minecraft.getInstance().player;
-            if (player != null) {
-                double distance = player.position().distanceTo(targeted.position());
-                if (distance < 2.0) {
-                    targeted = null;
-                    lockedOn = false;
-                    // 可以添加消息提示
+            // 检查距离是否过近（如果启用了距离检查）
+            if (LockOn.CLIENT.enableDistanceCheck.get()) {
+                Player player = Minecraft.getInstance().player;
+                if (player != null) {
+                    double distance = player.position().distanceTo(targeted.position());
+                    double minDistance = LockOn.CLIENT.minDistance.get();
+                    if (distance < minDistance) {
+                        targeted = null;
+                        lockedOn = false;
+                        // 可以添加消息提示
+                    }
                 }
             }
         }
     }
 
-    // 移除仅锁定敌人的限制，现在可以锁定所有活着的可攻击实体
-    private static final Predicate<LivingEntity> ENTITY_PREDICATE = entity -> entity.isAlive() && entity.attackable();
+    // 修改实体过滤条件
+    private static final Predicate<LivingEntity> ENTITY_PREDICATE = entity -> {
+        if (!entity.isAlive() || !entity.attackable()) {
+            return false;
+        }
+
+        // 如果配置为锁定所有实体，则不需要额外过滤
+        if (LockOn.CLIENT.lockOnAllEntities.get()) {
+            return true;
+        }
+
+        // 否则只锁定敌人
+        return entity instanceof Enemy;
+    };
 
     private static int cycle = -1;
 

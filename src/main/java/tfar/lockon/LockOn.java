@@ -33,71 +33,105 @@ public class LockOn {
         CLIENT = specPair.getLeft();
     }
 
-
     public static class ClientConfig {
+        // 渲染相关配置
         public static ForgeConfigSpec.BooleanValue renderIcons;
         public static ForgeConfigSpec.ConfigValue<? extends String> color;
         public static ForgeConfigSpec.DoubleValue width;
-
-        public static ForgeConfigSpec.IntValue range;
         public static ForgeConfigSpec.DoubleValue height;
+        public static ForgeConfigSpec.IntValue range;
+
+        // 距离检测配置
+        public static ForgeConfigSpec.DoubleValue minDistance;
+
+        // 地面移动配置
+        public static ForgeConfigSpec.DoubleValue groundSpeedMultiplier;
+        public static ForgeConfigSpec.DoubleValue groundSensitivity;
+        public static ForgeConfigSpec.DoubleValue groundMovementScale;
+
+        // 飞行移动配置
+        public static ForgeConfigSpec.DoubleValue flyingSpeedMultiplier;
+        public static ForgeConfigSpec.DoubleValue flyingSensitivity;
+        public static ForgeConfigSpec.DoubleValue flyingMovementScale;
+        public static ForgeConfigSpec.DoubleValue flyingDamping;
+
+        // 锁定目标配置
+        public static ForgeConfigSpec.BooleanValue enableDistanceCheck;
+        public static ForgeConfigSpec.BooleanValue lockOnAllEntities;
+        public static ForgeConfigSpec.BooleanValue enableMouseMovement;
+        public static ForgeConfigSpec.BooleanValue requireLineOfSight;
+        public static ForgeConfigSpec.DoubleValue maxAngle;
+
         public ClientConfig(ForgeConfigSpec.Builder builder) {
-            builder.push("client");
+            // 渲染设置
+            builder.push("rendering");
             renderIcons = builder
                     .comment("Render the lock on icon around the targeted enemy")
                     .define("render_icon", true);
             color = builder
                     .comment("Color of lock on, #AARRGGBB format")
-                    .define("color","#FFFFFF00");
-            range = builder
-                    .comment("Width of triangle")
-                    .defineInRange("range",16,0,100);
+                    .define("color", "#FFFFFF00");
             width = builder
                     .comment("Width of triangle")
-                    .defineInRange("width",1,0,10d);
+                    .defineInRange("width", 1.0, 0.0, 10.0);
             height = builder
                     .comment("Height of triangle")
-                    .defineInRange("height",.25f,0,10d);
+                    .defineInRange("height", 0.25, 0.0, 10.0);
+            builder.pop();
+
+            // 锁定设置
+            builder.push("lock_on");
+            range = builder
+                    .comment("Lock on range")
+                    .defineInRange("range", 16, 1, 100);
+            minDistance = builder
+                    .comment("Minimum distance to maintain lock (blocks)")
+                    .defineInRange("min_distance", 2.0, 0.5, 10.0);
+            enableDistanceCheck = builder
+                    .comment("Enable automatic unlock when too close to target")
+                    .define("enable_distance_check", true);
+            lockOnAllEntities = builder
+                    .comment("Allow locking on to all living entities (not just enemies)")
+                    .define("lock_on_all_entities", true);
+            enableMouseMovement = builder
+                    .comment("Enable mouse movement conversion during lock-on")
+                    .define("enable_mouse_movement", true);
+            requireLineOfSight = builder
+                    .comment("Require line of sight to lock onto targets")
+                    .define("require_line_of_sight", true);
+            maxAngle = builder
+                    .comment("Maximum angle (in degrees) from center of view to lock onto targets")
+                    .defineInRange("max_angle", 45.0, 10.0, 180.0);
+            builder.pop();
+
+            // 地面移动设置
+            builder.push("ground_movement");
+            groundSpeedMultiplier = builder
+                    .comment("Speed multiplier for ground movement (relative to flying speed)")
+                    .defineInRange("ground_speed_multiplier", 2.0, 0.1, 10.0);
+            groundSensitivity = builder
+                    .comment("Mouse sensitivity for ground movement")
+                    .defineInRange("ground_sensitivity", 0.15, 0.01, 1.0);
+            groundMovementScale = builder
+                    .comment("Movement scale factor for ground movement")
+                    .defineInRange("ground_movement_scale", 1, 0.01, 10.0);
+            builder.pop();
+
+            // 飞行移动设置
+            builder.push("flying_movement");
+            flyingSpeedMultiplier = builder
+                    .comment("Speed multiplier for flying movement (relative to flying speed)")
+                    .defineInRange("flying_speed_multiplier", 5, 0.1, 100.0);
+            flyingSensitivity = builder
+                    .comment("Mouse sensitivity for flying movement")
+                    .defineInRange("flying_sensitivity", 0.2, 0.01, 1.0);
+            flyingMovementScale = builder
+                    .comment("Movement scale factor for flying movement")
+                    .defineInRange("flying_movement_scale", 1, 0.01, 10.0);
+            flyingDamping = builder
+                    .comment("Damping factor for flying movement (reduces inertia, lower = less inertia)")
+                    .defineInRange("flying_damping", 0.1, 0.01, 1.0);
             builder.pop();
         }
     }
-
-    /*public static Optional<Entity> rayTrace(PlayerEntity player) {
-        double distance = 64;
-        Vector3d vector3d = player.getEyePosition(1);
-        Vector3d vector3d1 = player.getLook(1.0F);
-        Vector3d vector3d2 = vector3d.add(vector3d1.x * distance, vector3d1.y * distance, vector3d1.z * distance);
-        Entity pointedEntity = null;
-        List<Entity> list = player.world.getEntitiesInAABBexcluding(player, player.getBoundingBox()
-                        .expand(vector3d1.x * distance, vector3d1.y * distance, vector3d1.z * distance).grow(1.0D, 1.0D, 1.0D),
-                EntityPredicates.NOT_SPECTATING);
-        double d2 = distance;
-
-        for (int j = 0; j < list.size(); ++j) {
-            Entity entity1 = list.get(j);
-            AxisAlignedBB axisalignedbb = entity1.getBoundingBox().grow(entity1.getCollisionBorderSize());
-            EntityRayTraceResult entityraytraceresult = ProjectileHelper.rayTraceEntities(player.world, player, vector3d, vector3d2, axisalignedbb,
-                    (entity) -> !entity.isSpectator() && entity.canBeCollidedWith());
-            if (axisalignedbb.contains(vector3d)) {
-                if (d2 >= 0.0D) {
-                    pointedEntity = entity1;
-                    d2 = 0.0D;
-                }
-            } else if (entityraytraceresult != null) {
-                double d3 = vector3d.distanceTo(entityraytraceresult.getHitVec());
-
-                if (d3 < d2 || d2 == 0.0D) {
-                    if (entity1.getLowestRidingEntity() == player.getLowestRidingEntity() && !entity1.canRiderInteract()) {
-                        if (d2 == 0.0D) {
-                            pointedEntity = entity1;
-                        }
-                    } else {
-                        pointedEntity = entity1;
-                        d2 = d3;
-                    }
-                }
-            }
-        }
-        return Optional.ofNullable(pointedEntity);
-    }*/
 }
