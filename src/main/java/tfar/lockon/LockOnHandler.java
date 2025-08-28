@@ -17,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import org.joml.Matrix4f;
@@ -43,6 +44,13 @@ public class LockOnHandler {
     private static boolean isProcessingLockOnInput = false;
     private static double accumulatedMouseX = 0.0;
     private static double accumulatedMouseY = 0.0;
+
+    // 平滑视角相关变量
+    private static double currentYaw = 0.0;
+    private static double currentPitch = 0.0;
+    private static double targetYaw = 0.0;
+    private static double targetPitch = 0.0;
+    private static boolean smoothingInitialized = false;
 
     // 移动速度系数
     private static final float DEFAULT_SPEED_MULTIPLIER = 2.0f;
@@ -115,6 +123,66 @@ public class LockOnHandler {
 
     public static boolean lockY = true;
 
+    /**
+     * KubeJS接口：获取当前是否处于锁定状态
+     * @return 是否处于锁定状态
+     */
+    public static boolean isLockedOn() {
+        return lockedOn;
+    }
+
+    /**
+     * KubeJS接口：获取当前锁定的目标
+     * @return 当前锁定的目标实体，如果没有锁定则返回null
+     */
+    public static Entity getLockedTarget() {
+        return targeted;
+    }
+
+    /**
+     * KubeJS接口：强制解除锁定
+     */
+    public static void forceUnlock() {
+        leaveLockOn();
+    }
+
+    /**
+     * KubeJS接口：尝试锁定指定实体
+     * @param entity 要锁定的实体
+     * @return 是否成功锁定
+     */
+    public static boolean tryLockOnEntity(Entity entity) {
+        Player player = Minecraft.getInstance().player;
+        if (player == null || entity == null || !entity.isAlive()) {
+            return false;
+        }
+
+        // 检查距离
+        double distance = player.position().distanceTo(entity.position());
+        if (distance > LockOn.ClientConfig.range.get()) {
+            return false;
+        }
+
+        // 检查视线（如果启用）
+        if (LockOn.ClientConfig.requireLineOfSight.get() && !player.hasLineOfSight(entity)) {
+            return false;
+        }
+
+        // 设置锁定
+        targeted = entity;
+        lockedOn = true;
+        smoothingInitialized = false; // 重置平滑
+
+        // 添加到列表
+        if (entity instanceof LivingEntity livingEntity) {
+            if (!list.contains(livingEntity)) {
+                list.add(livingEntity);
+            }
+        }
+
+        return true;
+    }
+
     public static boolean handleKeyPress(Player player, double deltaX, double deltaY) {
         if (player != null && !mc.isPaused()) {
             if (lockedOn && targeted != null) {
@@ -123,21 +191,63 @@ public class LockOnHandler {
                 accumulatedMouseX += deltaX;
                 accumulatedMouseY += deltaY;
 
-                // 继续执行锁定逻辑，使视角跟随目标
-                Vec3 targetPos = targeted.position().add(0,targeted.getEyeHeight(),0);
-                Vec3 targetVec = targetPos.subtract(player.position().add(0,player.getEyeHeight(),0)).normalize();
-                double targetAngleX = Mth.wrapDegrees(Math.atan2(-targetVec.x, targetVec.z) * 180 / Math.PI);
-                double targetAngleY = Math.atan2(targetVec.y , targetVec.horizontalDistance()) * 180 / Math.PI;
-                double xRot = Mth.wrapDegrees(player.getXRot());
-                double yRot = Mth.wrapDegrees(player.getYRot());
-                double toTurnX = Mth.wrapDegrees(yRot - targetAngleX);
-                double toTurnY = Mth.wrapDegrees(xRot + targetAngleY);
-
-                player.turn(-toTurnX,-toTurnY);
+                // 平滑视角跟随目标
+                applySmoothLookAt(player);
                 return true;
             }
         }
         return false;
+    }
+
+    private static void applySmoothLookAt(Player player) {
+        if (targeted == null) return;
+
+        // 计算目标角度
+        Vec3 targetPos = targeted.position().add(0, targeted.getEyeHeight(), 0);
+        Vec3 targetVec = targetPos.subtract(player.position().add(0, player.getEyeHeight(), 0)).normalize();
+        double newTargetYaw = Mth.wrapDegrees(Math.atan2(-targetVec.x, targetVec.z) * 180 / Math.PI);
+        double newTargetPitch = -Math.atan2(targetVec.y, targetVec.horizontalDistance()) * 180 / Math.PI;
+
+        // 初始化平滑系统
+        if (!smoothingInitialized) {
+            currentYaw = player.getYRot();
+            currentPitch = player.getXRot();
+            targetYaw = newTargetYaw;
+            targetPitch = newTargetPitch;
+            smoothingInitialized = true;
+        } else {
+            targetYaw = newTargetYaw;
+            targetPitch = newTargetPitch;
+        }
+
+        // 获取平滑参数
+        double smoothness = LockOn.CLIENT.viewSmoothness.get();
+        double maxTurnSpeed = LockOn.CLIENT.maxTurnSpeed.get();
+
+        // 计算角度差
+        double yawDiff = Mth.wrapDegrees(targetYaw - currentYaw);
+        double pitchDiff = targetPitch - currentPitch;
+
+        // 限制最大转向速度
+        if (Math.abs(yawDiff) > maxTurnSpeed) {
+            yawDiff = Math.signum(yawDiff) * maxTurnSpeed;
+        }
+        if (Math.abs(pitchDiff) > maxTurnSpeed) {
+            pitchDiff = Math.signum(pitchDiff) * maxTurnSpeed;
+        }
+
+        // 应用平滑
+        currentYaw += yawDiff * smoothness;
+        currentPitch += pitchDiff * smoothness;
+
+        // 限制俯仰角
+        currentPitch = Mth.clamp(currentPitch, -90.0, 90.0);
+
+        // 应用到玩家
+        player.setYRot((float) currentYaw);
+        player.setXRot((float) currentPitch);
+        player.yRotO = (float) currentYaw;
+        player.xRotO = (float) currentPitch;
     }
 
     private static void processLockOnMovement(Player player) {
@@ -197,7 +307,7 @@ public class LockOnHandler {
         // 获取玩家当前的移动方向（水平）
         Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
         Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 up = new Vec3(0, 1, 0); // 垂直方向
+        Vec3 up = new Vec3(0, 0.5, 0); // 垂直方向
 
         // 计算鼠标移动向量：鼠标左右控制水平移动，上下控制垂直移动
         Vec3 horizontalMove = right.scale(moveX);
@@ -257,14 +367,25 @@ public class LockOnHandler {
         player.setDeltaMovement(newVelocity);
     }
 
-
-
+    // 修改 attemptEnterLockOn 方法
     private static void attemptEnterLockOn(Player player) {
+        Entity previousTarget = targeted;
         tabToNextEnemy(player);
         if (targeted != null) {
             lockedOn = true;
+            smoothingInitialized = false; // 重置平滑
+
+            // 触发锁定事件
+            if (previousTarget != targeted) {
+                if (previousTarget == null) {
+                    MinecraftForge.EVENT_BUS.post(new LockOnEvents.LockOnTargetEvent(targeted));
+                } else {
+                    MinecraftForge.EVENT_BUS.post(new LockOnEvents.SwitchTargetEvent(previousTarget, targeted));
+                }
+            }
         }
     }
+
 
     private static void tickLockedOn() {
         list.removeIf(livingEntity -> !livingEntity.isAlive());
@@ -366,15 +487,30 @@ public class LockOnHandler {
         }
     }
 
+    // 修改 tabToNextEnemy 方法
     private static void tabToNextEnemy(Player player) {
+        Entity previousTarget = targeted;
         targeted = findNearby(player);
+
+        // 如果切换了目标，触发切换事件
+        if (lockedOn && previousTarget != targeted && targeted != null) {
+            MinecraftForge.EVENT_BUS.post(new LockOnEvents.SwitchTargetEvent(previousTarget, targeted));
+        }
     }
 
+    // 修改 leaveLockOn 方法
     private static void leaveLockOn() {
+        Entity previousTarget = targeted;
         targeted = null;
         lockedOn = false;
         list.clear();
         cycle = -1;
+        smoothingInitialized = false;
+
+        // 触发解锁事件
+        if (previousTarget != null) {
+            MinecraftForge.EVENT_BUS.post(new LockOnEvents.UnlockTargetEvent(previousTarget));
+        }
     }
 
     public enum Dir {

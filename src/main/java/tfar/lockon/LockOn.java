@@ -62,6 +62,11 @@ public class LockOn {
         public static ForgeConfigSpec.BooleanValue requireLineOfSight;
         public static ForgeConfigSpec.DoubleValue maxAngle;
 
+        // 平滑视角配置
+        public static ForgeConfigSpec.DoubleValue viewSmoothness;
+        public static ForgeConfigSpec.DoubleValue maxTurnSpeed;
+        public static ForgeConfigSpec.BooleanValue enableSmoothLookAt;
+
         public ClientConfig(ForgeConfigSpec.Builder builder) {
             // 渲染设置
             builder.push("rendering");
@@ -102,6 +107,19 @@ public class LockOn {
             maxAngle = builder
                     .comment("Maximum angle (in degrees) from center of view to lock onto targets")
                     .defineInRange("max_angle", 45.0, 10.0, 180.0);
+            builder.pop();
+
+            // 平滑视角设置
+            builder.push("smooth_camera");
+            enableSmoothLookAt = builder
+                    .comment("Enable smooth camera movement when locked on")
+                    .define("enable_smooth_look_at", true);
+            viewSmoothness = builder
+                    .comment("Camera smoothness factor (lower = smoother but slower response)")
+                    .defineInRange("view_smoothness", 0.15, 0.01, 1.0);
+            maxTurnSpeed = builder
+                    .comment("Maximum camera turn speed per tick (degrees)")
+                    .defineInRange("max_turn_speed", 15.0, 1.0, 360.0);
             builder.pop();
 
             // 地面移动设置
