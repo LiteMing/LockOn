@@ -67,6 +67,13 @@ public class LockOn {
         public static ForgeConfigSpec.DoubleValue maxTurnSpeed;
         public static ForgeConfigSpec.BooleanValue enableSmoothLookAt;
 
+        // 新增：飞行控制模式配置
+        public static ForgeConfigSpec.BooleanValue defaultFlyingVerticalMode;
+
+        // 新增：按键功能配置
+        public static ForgeConfigSpec.BooleanValue enableFlightControlToggle;
+        public static ForgeConfigSpec.BooleanValue enableMouseMovementToggle;
+
         public ClientConfig(ForgeConfigSpec.Builder builder) {
             // 渲染设置
             builder.push("rendering");
@@ -149,6 +156,19 @@ public class LockOn {
             flyingDamping = builder
                     .comment("Damping factor for flying movement (reduces inertia, lower = less inertia)")
                     .defineInRange("flying_damping", 0.1, 0.01, 1.0);
+            defaultFlyingVerticalMode = builder
+                    .comment("Default flying control mode: true = Up/Down + Left/Right, false = Forward/Back + Left/Right")
+                    .define("default_flying_vertical_mode", true);
+            builder.pop();
+
+            // 按键功能设置
+            builder.push("keybind_features");
+            enableFlightControlToggle = builder
+                    .comment("Enable R key to toggle flying control mode during lock-on")
+                    .define("enable_flight_control_toggle", true);
+            enableMouseMovementToggle = builder
+                    .comment("Enable T key to quickly toggle mouse movement functionality")
+                    .define("enable_mouse_movement_toggle", true);
             builder.pop();
         }
     }

@@ -35,6 +35,8 @@ public class LockOnHandler {
 
     public static KeyMapping LOCK_ON;
     public static KeyMapping TAB;
+    public static KeyMapping TOGGLE_FLIGHT_CONTROL_MODE; // R键 - 切换飞行控制模式
+    public static KeyMapping TOGGLE_MOUSE_MOVEMENT; // T键 - 快速切换鼠标控制
 
     public static List<LivingEntity> list = new ArrayList<>();
 
@@ -52,19 +54,34 @@ public class LockOnHandler {
     private static double targetPitch = 0.0;
     private static boolean smoothingInitialized = false;
 
+    // 飞行控制模式：true=上下左右模式，false=前后左右模式
+    private static boolean flyingVerticalMode = true;
+
+    // 鼠标控制移动功能临时开关状态
+    private static boolean mouseMovementTempEnabled = true;
+
     // 移动速度系数
     private static final float DEFAULT_SPEED_MULTIPLIER = 2.0f;
 
     public static void client(FMLClientSetupEvent e) {
         EVENT_BUS.addListener(LockOnHandler::logOff);
         EVENT_BUS.addListener(LockOnHandler::tick);
+
+        // 初始化飞行控制模式为配置文件中的默认值
+        e.enqueueWork(() -> {
+            flyingVerticalMode = LockOn.CLIENT.defaultFlyingVerticalMode.get();
+        });
     }
 
     public static void keyBind(RegisterKeyMappingsEvent e) {
         LOCK_ON = new KeyMapping("key." + MODID + ".lock_on", GLFW.GLFW_KEY_O, "key.categories." + MODID);
         TAB = new KeyMapping("key." + MODID + ".tab", GLFW.GLFW_KEY_TAB, "key.categories." + MODID);
+        TOGGLE_FLIGHT_CONTROL_MODE = new KeyMapping("key." + MODID + ".toggle_flight_control", GLFW.GLFW_KEY_R, "key.categories." + MODID);
+        TOGGLE_MOUSE_MOVEMENT = new KeyMapping("key." + MODID + ".toggle_mouse_movement", GLFW.GLFW_KEY_T, "key.categories." + MODID);
         e.register(LOCK_ON);
         e.register(TAB);
+        e.register(TOGGLE_FLIGHT_CONTROL_MODE);
+        e.register(TOGGLE_MOUSE_MOVEMENT);
     }
 
     public static void renderWorldLast(Entity entity, PoseStack poseStack, MultiBufferSource buffers, Quaternionf quaternion) {
@@ -109,6 +126,58 @@ public class LockOnHandler {
                     tabToNextEnemy(Minecraft.getInstance().player);
                 }
             }
+
+            // 处理飞行控制模式切换
+            while (TOGGLE_FLIGHT_CONTROL_MODE.consumeClick()) {
+                if (LockOn.CLIENT.enableFlightControlToggle.get()) {
+                    Player player = Minecraft.getInstance().player;
+                    if (player != null) {
+                        if (!lockedOn) {
+                            // 需要锁定状态
+                            player.displayClientMessage(
+                                    net.minecraft.network.chat.Component.translatable("lockon.message.flight_control.lock_required"), true
+                            );
+                        } else if (!player.getAbilities().flying) {
+                            // 需要飞行状态
+                            player.displayClientMessage(
+                                    net.minecraft.network.chat.Component.translatable("lockon.message.flight_control.ground_only"), true
+                            );
+                        } else {
+                            // 切换模式
+                            flyingVerticalMode = !flyingVerticalMode;
+                            String messageKey = flyingVerticalMode ?
+                                    "lockon.message.flight_control.vertical" :
+                                    "lockon.message.flight_control.horizontal";
+                            player.displayClientMessage(
+                                    net.minecraft.network.chat.Component.translatable(messageKey), true
+                            );
+
+                            // 触发事件
+                            MinecraftForge.EVENT_BUS.post(new LockOnEvents.FlightControlModeToggleEvent(flyingVerticalMode));
+                        }
+                    }
+                }
+            }
+
+            // 处理鼠标移动功能快速切换
+            while (TOGGLE_MOUSE_MOVEMENT.consumeClick()) {
+                if (LockOn.CLIENT.enableMouseMovementToggle.get()) {
+                    mouseMovementTempEnabled = !mouseMovementTempEnabled;
+                    // 添加提示消息
+                    if (Minecraft.getInstance().player != null) {
+                        String messageKey = mouseMovementTempEnabled ?
+                                "lockon.message.mouse_movement.enabled" :
+                                "lockon.message.mouse_movement.disabled";
+                        Minecraft.getInstance().player.displayClientMessage(
+                                net.minecraft.network.chat.Component.translatable(messageKey), true
+                        );
+
+                        // 触发事件
+                        MinecraftForge.EVENT_BUS.post(new LockOnEvents.MouseMovementToggleEvent(mouseMovementTempEnabled));
+                    }
+                }
+            }
+
             tickLockedOn();
             processLockOnMovement(Minecraft.getInstance().player);
         }
@@ -144,6 +213,38 @@ public class LockOnHandler {
      */
     public static void forceUnlock() {
         leaveLockOn();
+    }
+
+    /**
+     * KubeJS接口：获取当前飞行控制模式
+     * @return true=上下左右模式，false=前后左右模式
+     */
+    public static boolean getFlyingVerticalMode() {
+        return flyingVerticalMode;
+    }
+
+    /**
+     * KubeJS接口：设置飞行控制模式
+     * @param verticalMode true=上下左右模式，false=前后左右模式
+     */
+    public static void setFlyingVerticalMode(boolean verticalMode) {
+        flyingVerticalMode = verticalMode;
+    }
+
+    /**
+     * KubeJS接口：获取鼠标移动功能的临时启用状态
+     * @return 是否临时启用鼠标移动功能
+     */
+    public static boolean getMouseMovementTempEnabled() {
+        return mouseMovementTempEnabled;
+    }
+
+    /**
+     * KubeJS接口：设置鼠标移动功能的临时启用状态
+     * @param enabled 是否临时启用鼠标移动功能
+     */
+    public static void setMouseMovementTempEnabled(boolean enabled) {
+        mouseMovementTempEnabled = enabled;
     }
 
     /**
@@ -253,8 +354,8 @@ public class LockOnHandler {
     private static void processLockOnMovement(Player player) {
         if (!lockedOn || player == null || !isProcessingLockOnInput) return;
 
-        // 检查是否启用了鼠标移动功能
-        if (!LockOn.CLIENT.enableMouseMovement.get()) {
+        // 检查是否启用了鼠标移动功能（配置文件 && 临时开关）
+        if (!LockOn.CLIENT.enableMouseMovement.get() || !mouseMovementTempEnabled) {
             // 重置累积的输入
             accumulatedMouseX = 0.0;
             accumulatedMouseY = 0.0;
@@ -304,14 +405,27 @@ public class LockOnHandler {
     }
 
     private static void addFlyingMovement(Player player, double moveX, double moveY, float maxMoveSpeed, double moveLength) {
-        // 获取玩家当前的移动方向（水平）
-        Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
-        Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 up = new Vec3(0, 0.5, 0); // 垂直方向
+        Vec3 horizontalMove;
+        Vec3 verticalMove;
 
-        // 计算鼠标移动向量：鼠标左右控制水平移动，上下控制垂直移动
-        Vec3 horizontalMove = right.scale(moveX);
-        Vec3 verticalMove = up.scale(-moveY); // 负号使鼠标向上时玩家向上移动
+        if (flyingVerticalMode) {
+            // 上下左右模式（原飞行模式）
+            Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
+            Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
+            Vec3 up = new Vec3(0, 0.5, 0); // 垂直方向
+
+            // 计算鼠标移动向量：鼠标左右控制水平移动，上下控制垂直移动
+            horizontalMove = right.scale(moveX);
+            verticalMove = up.scale(-moveY); // 负号使鼠标向上时玩家向上移动
+        } else {
+            // 前后左右模式（类似地面模式但支持3D移动）
+            Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
+            Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
+
+            // 计算鼠标移动向量：鼠标左右控制左右移动，上下控制前后移动
+            horizontalMove = right.scale(moveX);
+            verticalMove = forward.scale(-moveY); // 负号使鼠标向上时玩家向前移动
+        }
 
         Vec3 mouseMove = horizontalMove.add(verticalMove);
 
@@ -335,7 +449,7 @@ public class LockOnHandler {
     }
 
     private static void addGroundMovement(Player player, double moveX, double moveY, float maxMoveSpeed, double moveLength) {
-        // 获取玩家当前的移动方向（仅水平）
+        // 地面移动始终保持前后左右模式
         Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
         Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
 
@@ -385,7 +499,6 @@ public class LockOnHandler {
             }
         }
     }
-
 
     private static void tickLockedOn() {
         list.removeIf(livingEntity -> !livingEntity.isAlive());

@@ -1,5 +1,14 @@
 {
-  "key.categories.lockon" : "Lock On",
-  "key.lockon.lock_on" : "Lock On",
-  "key.lockon.tab" : "Tab"
+  "key.categories.lockon": "Lock On",
+  "key.lockon.lock_on": "Lock On/Off",
+  "key.lockon.tab": "Tab Target",
+  "key.lockon.toggle_flight_control": "Toggle Flight Control Mode",
+  "key.lockon.toggle_mouse_movement": "Toggle Mouse Movement",
+
+  "lockon.message.flight_control.vertical": "Flying Control: Up/Down + Left/Right",
+  "lockon.message.flight_control.horizontal": "Flying Control: Forward/Back + Left/Right",
+  "lockon.message.mouse_movement.enabled": "Mouse Movement: Enabled",
+  "lockon.message.mouse_movement.disabled": "Mouse Movement: Disabled",
+  "lockon.message.flight_control.ground_only": "Flight control toggle only works while flying",
+  "lockon.message.flight_control.lock_required": "Flight control toggle requires lock-on mode"
 }
