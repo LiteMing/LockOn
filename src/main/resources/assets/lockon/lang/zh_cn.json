@@ -4,11 +4,15 @@
   "key.lockon.tab": "切换目标",
   "key.lockon.toggle_flight_control": "切换飞行控制模式",
   "key.lockon.toggle_mouse_movement": "切换鼠标移动功能",
+  "key.lockon.toggle_direct_mouse_flight": "切换自由鼠标飞行控制",
   
   "lockon.message.flight_control.vertical": "飞行控制: 上下左右模式",
   "lockon.message.flight_control.horizontal": "飞行控制: 前后左右模式",
   "lockon.message.mouse_movement.enabled": "鼠标移动: 已启用",
   "lockon.message.mouse_movement.disabled": "鼠标移动: 已禁用",
   "lockon.message.flight_control.ground_only": "飞行控制切换仅在飞行时可用",
-  "lockon.message.flight_control.lock_required": "飞行控制切换需要先锁定目标"
+  "lockon.message.flight_control.lock_required": "飞行控制切换需要先锁定目标或开启自由鼠标飞行",
+  "lockon.message.direct_mouse_flight.enabled": "自由鼠标飞行: 已启用",
+  "lockon.message.direct_mouse_flight.disabled": "自由鼠标飞行: 已禁用",
+  "lockon.message.direct_mouse_flight.ground_only": "自由鼠标飞行仅在飞行时可启用"
 }

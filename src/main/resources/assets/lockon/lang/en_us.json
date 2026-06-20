@@ -4,11 +4,15 @@
   "key.lockon.tab": "Tab Target",
   "key.lockon.toggle_flight_control": "Toggle Flight Control Mode",
   "key.lockon.toggle_mouse_movement": "Toggle Mouse Movement",
+  "key.lockon.toggle_direct_mouse_flight": "Toggle Free Mouse Flight Control",
 
   "lockon.message.flight_control.vertical": "Flying Control: Up/Down + Left/Right",
   "lockon.message.flight_control.horizontal": "Flying Control: Forward/Back + Left/Right",
   "lockon.message.mouse_movement.enabled": "Mouse Movement: Enabled",
   "lockon.message.mouse_movement.disabled": "Mouse Movement: Disabled",
   "lockon.message.flight_control.ground_only": "Flight control toggle only works while flying",
-  "lockon.message.flight_control.lock_required": "Flight control toggle requires lock-on mode"
+  "lockon.message.flight_control.lock_required": "Flight control toggle requires lock-on mode or free mouse flight",
+  "lockon.message.direct_mouse_flight.enabled": "Free Mouse Flight: Enabled",
+  "lockon.message.direct_mouse_flight.disabled": "Free Mouse Flight: Disabled",
+  "lockon.message.direct_mouse_flight.ground_only": "Free mouse flight can only be enabled while flying"
 }

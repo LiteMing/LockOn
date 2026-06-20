@@ -54,6 +54,8 @@ public class LockOn {
         public static ForgeConfigSpec.DoubleValue flyingSensitivity;
         public static ForgeConfigSpec.DoubleValue flyingMovementScale;
         public static ForgeConfigSpec.DoubleValue flyingDamping;
+        public static ForgeConfigSpec.BooleanValue sphericalFlyingVerticalMovement;
+        public static ForgeConfigSpec.BooleanValue maintainLockOnDistance;
 
         // 锁定目标配置
         public static ForgeConfigSpec.BooleanValue enableDistanceCheck;
@@ -123,7 +125,7 @@ public class LockOn {
                     .define("enable_smooth_look_at", true);
             viewSmoothness = builder
                     .comment("Camera smoothness factor (lower = smoother but slower response)")
-                    .defineInRange("view_smoothness", 0.15, 0.01, 1.0);
+                    .defineInRange("view_smoothness", 0.5, 0.01, 1.0);
             maxTurnSpeed = builder
                     .comment("Maximum camera turn speed per tick (degrees)")
                     .defineInRange("max_turn_speed", 15.0, 1.0, 360.0);
@@ -159,6 +161,12 @@ public class LockOn {
             defaultFlyingVerticalMode = builder
                     .comment("Default flying control mode: true = Up/Down + Left/Right, false = Forward/Back + Left/Right")
                     .define("default_flying_vertical_mode", true);
+            sphericalFlyingVerticalMovement = builder
+                    .comment("When flying in Up/Down + Left/Right mode, move along a sphere around the locked target instead of the world Y axis")
+                    .define("spherical_flying_vertical_movement", false);
+            maintainLockOnDistance = builder
+                    .comment("Maintain the recorded straight-line distance to the locked target while mouse movement is used without WASD input")
+                    .define("maintain_lock_on_distance", true);
             builder.pop();
 
             // 按键功能设置
